@@ -9,10 +9,10 @@ import RoutePanel from '@/components/RoutePanel';
 
 const DEFAULT_START_LOCATION: StartLocation = {
   id: 'start',
-  name: '出発地点',
-  lat: 35.6812,
-  lng: 139.7671,
-  address: '東京都千代田区',
+  name: '会社（上田）',
+  lat: 36.4031,
+  lng: 138.2492,
+  address: '長野県上田市下丸子388-1',
 };
 
 export default function HomePage() {
@@ -111,6 +111,48 @@ export default function HomePage() {
     }
   }, [properties, startLocation, startTime]);
 
+  const handleGeocodeStartLocation = useCallback(async () => {
+    const address = startLocation.address;
+    if (!address) {
+      setError('出発地点の住所を入力してください。');
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      // 物件1件として geocode API に渡す
+      const tempProperty = {
+        id: '__start__',
+        propertyName: '出発地点',
+        address,
+        clientName: '',
+        inspectionDuration: 0,
+        included: true,
+      };
+      const res = await fetch('/api/geocode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ properties: [tempProperty] }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'ジオコーディングに失敗しました。');
+
+      const geocoded = data.properties[0];
+      if (geocoded.lat && geocoded.lng) {
+        setStartLocation((prev) => ({ ...prev, lat: geocoded.lat, lng: geocoded.lng }));
+      } else {
+        setError(`住所「${address}」の座標を取得できませんでした。`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '出発地点のジオコーディングに失敗しました。');
+    } finally {
+      setLoading(false);
+    }
+  }, [startLocation.address]);
+
   const handleUseCurrentLocation = useCallback(() => {
     if (!navigator.geolocation) {
       setError('このブラウザでは現在地の取得がサポートされていません。');
@@ -196,16 +238,35 @@ export default function HomePage() {
                 </div>
                 <div>
                   <label className="text-xs text-gray-500 block mb-1">出発地点</label>
+                  <input
+                    type="text"
+                    value={startLocation.name}
+                    onChange={(e) =>
+                      setStartLocation((prev) => ({ ...prev, name: e.target.value }))
+                    }
+                    placeholder="出発地点名"
+                    className="w-full text-sm border border-gray-300 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500 mb-1"
+                  />
                   <div className="flex gap-1">
                     <input
                       type="text"
-                      value={startLocation.name}
+                      value={startLocation.address || ''}
                       onChange={(e) =>
-                        setStartLocation((prev) => ({ ...prev, name: e.target.value }))
+                        setStartLocation((prev) => ({ ...prev, address: e.target.value }))
                       }
-                      placeholder="出発地点名"
+                      placeholder="住所を入力して座標を取得"
                       className="flex-1 text-sm border border-gray-300 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
+                    <button
+                      onClick={handleGeocodeStartLocation}
+                      disabled={loading || !startLocation.address}
+                      title="住所から座標を取得"
+                      className="px-2 py-1.5 bg-blue-50 border border-blue-300 rounded-lg hover:bg-blue-100 disabled:opacity-50 transition-colors"
+                    >
+                      <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                      </svg>
+                    </button>
                     <button
                       onClick={handleUseCurrentLocation}
                       disabled={loading}

@@ -162,3 +162,56 @@ export function formatDistance(km: number): string {
   }
   return `${km.toFixed(1)}km`;
 }
+
+/**
+ * Fetch a travel time matrix (in minutes) using Google Maps Distance Matrix API.
+ * origins[i] → destinations[j] の移動時間を matrix[i][j] として返す。
+ * API エラー時は null を返し、呼び出し側でフォールバックする。
+ */
+export async function getDistanceMatrix(
+  origins: { lat: number; lng: number }[],
+  destinations: { lat: number; lng: number }[],
+  apiKey: string
+): Promise<number[][] | null> {
+  if (origins.length === 0 || destinations.length === 0) return null;
+
+  // Distance Matrix API は最大 25 origins × 25 destinations
+  if (origins.length > 25 || destinations.length > 25) {
+    console.warn('Distance Matrix: ウェイポイント数が上限(25)を超えているためスキップします');
+    return null;
+  }
+
+  const originsParam = origins.map((o) => `${o.lat},${o.lng}`).join('|');
+  const destinationsParam = destinations.map((d) => `${d.lat},${d.lng}`).join('|');
+  const url = `https://maps.googleapis.com/maps/api/distancematrix/json?origins=${encodeURIComponent(originsParam)}&destinations=${encodeURIComponent(destinationsParam)}&mode=driving&language=ja&key=${apiKey}`;
+
+  try {
+    const response = await fetch(url);
+    if (!response.ok) {
+      console.warn(`Distance Matrix API リクエスト失敗: ${response.status}`);
+      return null;
+    }
+
+    const data = await response.json();
+
+    if (data.status !== 'OK') {
+      console.warn(`Distance Matrix API ステータス: ${data.status}`);
+      return null;
+    }
+
+    const matrix: number[][] = data.rows.map((row: { elements: { status: string; duration: { value: number } }[] }) =>
+      row.elements.map((el) => {
+        if (el.status === 'OK') {
+          // duration.value は秒単位なので分に変換（切り上げ）
+          return Math.ceil(el.duration.value / 60);
+        }
+        return -1; // 取得不可
+      })
+    );
+
+    return matrix;
+  } catch (error) {
+    console.warn('Distance Matrix API エラー:', error);
+    return null;
+  }
+}

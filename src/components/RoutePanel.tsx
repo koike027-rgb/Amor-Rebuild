@@ -22,6 +22,31 @@ export default function RoutePanel({ route, startLocation, warnings }: RoutePane
     );
   }
 
+  const handleOpenGoogleMaps = () => {
+    // 座標がある物件のみ使用
+    const geocodedProps = route.properties.filter((p) => p.lat && p.lng);
+    if (geocodedProps.length === 0) return;
+
+    const origin = `${startLocation.lat},${startLocation.lng}`;
+    const destination = `${geocodedProps[geocodedProps.length - 1].lat},${geocodedProps[geocodedProps.length - 1].lng}`;
+
+    // 中間の経由地（最初と最後を除く、最大23件）
+    const waypoints = geocodedProps
+      .slice(0, -1)
+      .slice(0, 23)
+      .map((p) => `${p.lat},${p.lng}`)
+      .join('|');
+
+    const url = new URL('https://www.google.com/maps/dir/');
+    url.searchParams.set('api', '1');
+    url.searchParams.set('origin', origin);
+    url.searchParams.set('destination', destination);
+    if (waypoints) url.searchParams.set('waypoints', waypoints);
+    url.searchParams.set('travelmode', 'driving');
+
+    window.open(url.toString(), '_blank');
+  };
+
   const handleExport = () => {
     const lines: string[] = [
       '現場検査ルートスケジュール',
@@ -176,16 +201,29 @@ export default function RoutePanel({ route, startLocation, warnings }: RoutePane
         })}
       </div>
 
-      {/* Export button */}
-      <button
-        onClick={handleExport}
-        className="w-full py-2 px-4 bg-gray-800 text-white text-sm font-medium rounded-lg hover:bg-gray-900 transition-colors flex items-center justify-center gap-2"
-      >
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-        </svg>
-        ルートをエクスポート
-      </button>
+      {/* Action buttons */}
+      <div className="flex gap-2">
+        <button
+          onClick={handleOpenGoogleMaps}
+          disabled={route.properties.filter((p) => p.lat && p.lng).length === 0}
+          className="flex-1 py-2 px-3 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-1.5"
+        >
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          マップで開く
+        </button>
+        <button
+          onClick={handleExport}
+          className="flex-1 py-2 px-3 bg-gray-800 text-white text-sm font-medium rounded-lg hover:bg-gray-900 transition-colors flex items-center justify-center gap-1.5"
+        >
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          エクスポート
+        </button>
+      </div>
     </div>
   );
 }

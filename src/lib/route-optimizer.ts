@@ -121,11 +121,14 @@ function twoOptImprovement(
 
 /**
  * Optimize inspection route using nearest neighbor + 2-opt improvement.
+ * distanceMatrix: オプション。インデックス[i][j]は出発地→物件の移動時間(分)。
+ *   index 0 = startLocation, index 1..n = includedProperties の元の順序
  */
 export function optimizeRoute(
   properties: InspectionProperty[],
   startLocation: StartLocation,
-  startTime: string
+  startTime: string,
+  distanceMatrix?: number[][]
 ): RouteResult {
   // Filter to only included and geocoded properties
   const includedProperties = properties.filter(
@@ -157,6 +160,22 @@ export function optimizeRoute(
   // Append ungeocoded properties at the end
   orderedProperties.push(...ungeocoded);
 
+  // Build ID → matrix index map (index 0 = start, 1..n = includedProperties original order)
+  const idToMatrixIndex = new Map<string, number>();
+  if (distanceMatrix) {
+    idToMatrixIndex.set(startLocation.id, 0);
+    includedProperties.forEach((p, i) => idToMatrixIndex.set(p.id, i + 1));
+  }
+
+  const getMatrixTravelTime = (fromId: string, toId: string): number | null => {
+    if (!distanceMatrix) return null;
+    const fromIdx = idToMatrixIndex.get(fromId);
+    const toIdx = idToMatrixIndex.get(toId);
+    if (fromIdx === undefined || toIdx === undefined) return null;
+    const minutes = distanceMatrix[fromIdx][toIdx];
+    return minutes >= 0 ? minutes : null;
+  };
+
   // Build segments and calculate times
   const segments: RouteSegment[] = [];
   let currentTime = startTime;
@@ -174,7 +193,9 @@ export function optimizeRoute(
 
     if (property.lat !== undefined && property.lng !== undefined) {
       travelDistance = calculateDistance(prevLat, prevLng, property.lat, property.lng);
-      travelTime = estimateTravelTime(travelDistance);
+      // Distance Matrix が利用可能な場合は実際の移動時間を使用
+      const matrixTime = getMatrixTravelTime(prevId, property.id);
+      travelTime = matrixTime !== null ? matrixTime : estimateTravelTime(travelDistance);
     } else {
       // Estimate 30 minutes travel for ungeocoded properties
       travelTime = 30;
